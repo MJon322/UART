@@ -1,0 +1,44 @@
+#include <Arduino.h>
+#include "driver/uart.h"
+#include "driver/gpio.h"
+#include <stdint.h>
+//#define UART_NUM_2 this is a redeclariton which is why it was giving issues of "expecting an expression"
+#define RXD2 16
+#define TXD2 17
+#define BUF_SIZE 1024
+
+void uart_5bit_init(void){
+    uart_config_t uart_config = {
+        .baud_rate = 9600,
+        .data_bits = UART_DATA_5_BITS,
+        .parity = UART_PARITY_DISABLE,
+        .stop_bits = UART_STOP_BITS_1,
+        .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+        .source_clk = UART_SCLK_APB,
+    };
+    ESP_ERROR_CHECK(uart_driver_install(UART_NUM_2, BUF_SIZE, BUF_SIZE, 0, NULL, 0));
+    ESP_ERROR_CHECK(uart_param_config(UART_NUM_2, &uart_config));
+    ESP_ERROR_CHECK(uart_set_pin(UART_NUM_2,TXD2,RXD2,
+                    UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE));
+}
+
+void send_5bit_value(uint8_t value_5bit){
+    uint8_t payload = value_5bit & 0x1F; //keeps lower 5 bits
+    uart_write_bytes(UART_NUM_2, (const char *)&payload,1);
+}
+void setup(){
+    Serial.begin(115200);
+   //Ardino Layer Serial2.begin(9600, SERIAL_5N1, RXD2, TXD2);
+    uart_5bit_init();
+   Serial.println("ESP32 READY");
+}
+
+
+void loop(){
+    uint8_t b;
+    if(uart_read_bytes(UART_NUM_2, &b, 1, pdMS_TO_TICKS(100))  > 0) {
+        b &= 0x1F;
+        Serial.printf("rx: %u\n", b);
+        send_5bit_value((b + 1) & 0x1F);
+    }
+}

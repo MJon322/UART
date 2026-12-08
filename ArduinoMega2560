@@ -1,0 +1,93 @@
+    
+
+#include <avr/io.h>
+#include <util/delay.h>
+#define FOSC  16000000UL
+#define BAUD 9600 
+#define MYUBRR (FOSC/16/BAUD-1)
+
+void USART3_Init (unsigned int ubrr){
+  UBRR3H = (unsigned char)(ubrr >> 8);
+  UBRR3L = (unsigned char)(ubrr);
+
+  //Enables REC and Transmitter
+  UCSR3B = (1 <<RXEN3) | (1 << TXEN3);
+
+  //Set frame format: 8-bit data, 2stop bit; ESP32 uses an 8N1
+  UCSR3C = 0;
+}
+
+void USART3_Transmit5(unsigned char data){
+  /*Wait for empty transmit buffer*/
+  while (!(UCSR3A & (1 << UDRE3)) ) 
+  ;
+  /*Put data into buffer, sends the data*/
+  UDR3 = data &0x1F; 
+}
+
+uint8_t USART3_Recieve5(uint8_t *out, uint16_t timeout_ms){
+  while (timeout_ms--){
+    if(UCSR3A & (1 << RXC3)){
+      uint8_t status = UCSR3A;
+      uint8_t data = UDR3;
+      if (status & ((1 << FE3) | (1 << DOR3)  | (1 << UPE3)))
+        return 0;
+      *out = data & 0x1F;
+      return 1;
+    }
+    _delay_ms(1);
+  }
+  return 0;
+}
+
+void USART0_Init(unsigned int ubrr){
+  UBRR0H = (unsigned char)(ubrr >> 8);
+  UBRR0L = (unsigned char)ubrr;
+  UCSR0B = (1 << TXEN0);
+  UCSR0C = (1 << UCSZ01) | (1 << UCSZ00);
+
+}
+
+void USART0_Transmit(char c){
+  while (!(UCSR0A & (1 << UDRE0)))
+  ;
+  UDR0 = c;
+}
+
+void USART0_PrintStr (const char *s){
+  while(*s) USART0_Transmit(*s++);
+}
+
+void USART0_PrintNum(uint8_t n) {
+  if (n >=  100) USART0_Transmit('0' + n/100);
+  if (n >= 10) USART0_Transmit('0' + (n/10) % 10);
+  USART0_Transmit('0' + n % 10);
+}
+int main(void)
+{
+  //Turn on while high
+USART0_Init(MYUBRR);
+USART3_Init (MYUBRR);
+DDRB |= (1 << PB7);
+
+ while(1) {
+  //comms with ESP32
+for (uint8_t i = 0; i <32; i++){
+  USART3_Transmit5(i);
+  USART0_PrintStr("sent: ");
+  USART0_PrintNum(i);
+
+  uint8_t reply;
+  if(USART3_Recieve5(&reply, 100)){
+   USART0_PrintStr(" reply: ");
+   USART0_PrintNum(reply);
+   USART0_PrintStr("\r\n");
+   }
+  else {
+   USART0_PrintStr(" no reply\r\n");
+        }
+           _delay_ms(1000);
+  }
+ 
+  }
+}
